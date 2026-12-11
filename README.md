@@ -104,7 +104,7 @@ Les questions sont numérotées 1..N et les propositions lettrées A, B, C… da
 - Une question à la fois, grille de navigation (répondu / bookmarké / courante), boutons First / Previous / Next / Last.
 - Sélection d'une réponse (re-clic pour désélectionner), **barré** d'une proposition (bouton, clic droit ou Maj+lettre, sans impact sur le résultat).
 - **Bookmark**, **niveau de confiance** (Low / Medium / High), **commentaire** par question.
-- **Timer** démarré à la première ouverture de la page : temps restant, orange en fin de temps, rouge avec le dépassement une fois le temps écoulé (non bloquant). Sans limite : temps écoulé.
+- **Timer** démarré à la première ouverture de la page : temps restant, orange en fin de temps, rouge avec le dépassement une fois le temps écoulé (non bloquant). Sans limite : temps écoulé. Bouton **Pause** (ou touche P) : le timer s'arrête et les questions sont masquées jusqu'à la reprise ; la pause survit au rechargement et le temps en pause est déduit du temps écoulé.
 - Chaque action est **sauvegardée immédiatement** (rechargement sans perte, nouvelle tentative en cas d'échec réseau).
 - **Submit answers** : récapitulatif des questions sans réponse et bookmarkées, puis verrouillage de la copie.
 - Clavier : ← → pour naviguer, A–Z pour répondre.
@@ -115,6 +115,7 @@ Les questions sont numérotées 1..N et les propositions lettrées A, B, C… da
 |---|---|
 | `GET /q/:id` | page du quiz (démarre le timer à la 1re ouverture) |
 | `PUT /q/:id/responses/:number` | patch partiel JSON : `selected`, `struck`, `bookmarked`, `confidence`, `comment` |
+| `PUT /q/:id/pause` | `{ "paused": true \| false }` : met en pause ou relance le timer (409 si validé ou fermé) |
 | `POST /q/:id/submit` | valide la copie (409 si déjà validée ou fermée) |
 
 ## Stockage

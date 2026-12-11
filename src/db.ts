@@ -33,6 +33,10 @@ export interface QuizDoc {
   started_at: string | null;
   submitted_at: string | null;
   closed_at: string | null;
+  // Pause du timer : début de la pause en cours, et cumul des pauses terminées.
+  // Optionnels pour lire les documents créés avant l'ajout de la pause.
+  paused_at?: string | null;
+  paused_seconds?: number;
   questions: Question[];
 }
 
@@ -120,6 +124,8 @@ export function openDb(path: string) {
         started_at: null,
         submitted_at: null,
         closed_at: null,
+        paused_at: null,
+        paused_seconds: 0,
         questions: input.questions.map((q, i) => ({
           number: i + 1,
           text: q.text,
@@ -164,19 +170,33 @@ export function openDb(path: string) {
       });
     },
 
+    // Met en pause ou relance le timer. Sans effet si l'état demandé est déjà le bon.
+    setPaused(id: string, paused: boolean): QuizDoc | undefined {
+      return update(id, (doc) => {
+        if (doc.status !== "open" || !doc.started_at || paused === Boolean(doc.paused_at)) return false;
+        const now = new Date();
+        if (paused) doc.paused_at = now.toISOString();
+        else endPause(doc, now);
+      });
+    },
+
     submit(id: string): QuizDoc | undefined {
       return update(id, (doc) => {
         if (doc.status !== "open") return false;
+        const now = new Date();
+        endPause(doc, now);
         doc.status = "submitted";
-        doc.submitted_at = new Date().toISOString();
+        doc.submitted_at = now.toISOString();
       });
     },
 
     closeQuiz(id: string): QuizDoc | undefined {
       return update(id, (doc) => {
         if (doc.status !== "open") return false;
+        const now = new Date();
+        endPause(doc, now);
         doc.status = "closed";
-        doc.closed_at = new Date().toISOString();
+        doc.closed_at = now.toISOString();
       });
     },
 
@@ -188,12 +208,21 @@ export function openDb(path: string) {
 
 export type Db = ReturnType<typeof openDb>;
 
-// Temps écoulé depuis l'ouverture de la page, arrêté à la validation ou à la clôture.
+// Clôt la pause en cours et l'ajoute au cumul.
+function endPause(doc: QuizDoc, at: Date): void {
+  if (!doc.paused_at) return;
+  doc.paused_seconds = (doc.paused_seconds ?? 0) + Math.max(0, at.getTime() - Date.parse(doc.paused_at)) / 1000;
+  doc.paused_at = null;
+}
+
+// Temps écoulé depuis l'ouverture de la page, pauses déduites, arrêté à la validation ou à la clôture.
 export function timing(doc: QuizDoc, now = new Date()) {
-  if (!doc.started_at) return { elapsed_seconds: 0, overtime_seconds: 0 };
+  const paused = Boolean(doc.paused_at);
+  if (!doc.started_at) return { elapsed_seconds: 0, overtime_seconds: 0, paused, paused_seconds: 0 };
   const endAt = doc.submitted_at ?? doc.closed_at;
-  const end = endAt ? new Date(endAt) : now;
-  const elapsed = Math.max(0, Math.round((end.getTime() - new Date(doc.started_at).getTime()) / 1000));
+  const end = (endAt ? new Date(endAt) : now).getTime();
+  const pausedMs = (doc.paused_seconds ?? 0) * 1000 + (doc.paused_at ? Math.max(0, end - Date.parse(doc.paused_at)) : 0);
+  const elapsed = Math.max(0, Math.round((end - Date.parse(doc.started_at) - pausedMs) / 1000));
   const overtime = doc.time_limit_seconds === null ? 0 : Math.max(0, elapsed - doc.time_limit_seconds);
-  return { elapsed_seconds: elapsed, overtime_seconds: overtime };
+  return { elapsed_seconds: elapsed, overtime_seconds: overtime, paused, paused_seconds: Math.round(pausedMs / 1000) };
 }

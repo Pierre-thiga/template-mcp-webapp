@@ -96,6 +96,9 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 .timer.warning { background: var(--warn-soft); color: var(--warn); }
 .timer.over { background: var(--danger-soft); color: var(--danger); }
+.timer.paused { opacity: .6; }
+.pause-btn { padding: .25rem .7rem; font-size: .85rem; border-radius: 999px; }
+.pause-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
 .banner {
   max-width: 72rem;
@@ -121,6 +124,17 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 @media (max-width: 800px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.layout-paused { grid-template-columns: minmax(0, 1fr); max-width: 36rem; }
+.pause-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+.pause-panel h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
+.pause-panel p { color: var(--muted); margin: 0 0 1.25rem; }
 
 .question-panel, .palette {
   background: var(--surface);

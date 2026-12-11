@@ -64,7 +64,7 @@ export function buildMcpServer(db: Db, publicUrl: string): McpServer {
         "Questions are numbered 1..N and options lettered A, B, C… in the order given. " +
         "Do NOT send the correct answers: the server never stores them; keep them yourself and grade the quiz after reading the results. " +
         "Give the URL to the user, without revealing the answers, then call get_quiz_results once they say they are done. " +
-        "The timer starts when the page is first opened; going over time is allowed and reported.",
+        "The timer starts when the page is first opened; the user can pause it (questions are hidden meanwhile); going over time is allowed and reported.",
       inputSchema: {
         run_id: z
           .string()
@@ -112,7 +112,8 @@ export function buildMcpServer(db: Db, publicUrl: string): McpServer {
       title: "Read quiz results",
       description:
         "Returns the quiz status and, for each question number, the selected letter (null if unanswered), struck-out letters, " +
-        "bookmark flag, confidence (low/medium/high/null) and comment, plus timing. " +
+        "bookmark flag, confidence (low/medium/high/null) and comment, plus timing " +
+        "(elapsed_seconds excludes pauses; paused tells whether the timer is paused now, paused_seconds is the total paused time). " +
         "status 'submitted' means the user validated their answers; 'open' means they may still be working (answers are autosaved). " +
         "Struck-out options do not count as answers.",
       inputSchema: { run_id: z.string() },

@@ -34,6 +34,7 @@
   }
 
   const readOnly = () => quiz.status !== "open";
+  const paused = () => !readOnly() && Boolean(quiz.paused_at);
   const question = () => quiz.questions[current];
   const answeredCount = () => quiz.questions.filter((q) => q.response.selected !== null).length;
   const now = () => Date.now() + clockOffset;
@@ -181,6 +182,33 @@
     update({ confidence: question().response.confidence === value ? null : value });
   }
 
+  let pauseBusy = false;
+
+  async function togglePause() {
+    if (readOnly() || pauseBusy) return;
+    flushComment();
+    pauseBusy = true;
+    render();
+    try {
+      const res = await fetch(`/q/${quiz.id}/pause`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paused: !paused() }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 409) return lock(body.status ?? "closed");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      quiz.paused_at = body.paused_at;
+      quiz.paused_seconds = body.paused_seconds;
+    } catch (err) {
+      console.error("Pause failed", err);
+      setSaveState("error");
+    } finally {
+      pauseBusy = false;
+      render({ resetFocus: !paused() });
+    }
+  }
+
   function goTo(index) {
     if (index < 0 || index >= total || index === current) return;
     flushComment();
@@ -207,6 +235,22 @@
         h("span", { class: "progress", text: `${answeredCount()} / ${total} answered` }),
         h("span", { id: "save-state", class: "save-state", "data-state": saveState }),
         h("span", { id: "timer", class: "timer", role: "timer", "aria-live": "off" }),
+        readOnly()
+          ? null
+          : h(
+              "button",
+              {
+                type: "button",
+                class: "pause-btn",
+                "aria-pressed": String(paused()),
+                "data-key": "pause",
+                disabled: pauseBusy,
+                title: paused() ? "Resume the timer (P)" : "Pause the timer and hide the questions (P)",
+                onclick: togglePause,
+              },
+              h("span", { "aria-hidden": "true", text: paused() ? "▶ " : "❚❚ " }),
+              paused() ? "Resume" : "Pause",
+            ),
       ),
     );
   }
@@ -363,7 +407,21 @@
       choices,
       h("div", { class: "extras" }, confidence, h("div", { class: "comment" }, h("label", { for: "comment", text: "Comment" }), comment)),
       nav,
-      disabled ? null : h("p", { class: "hint", text: "Keys: ← → to navigate · A–Z to select · Shift+letter to cross out" }),
+      disabled ? null : h("p", { class: "hint", text: "Keys: ← → to navigate · A–Z to select · Shift+letter to cross out · P to pause" }),
+    );
+  }
+
+  function renderPausePanel() {
+    return h(
+      "main",
+      { class: "layout layout-paused" },
+      h(
+        "section",
+        { class: "pause-panel", "aria-labelledby": "pause-title" },
+        h("h2", { id: "pause-title", tabindex: "-1", text: "Quiz paused" }),
+        h("p", { text: "The timer is stopped and the questions are hidden. Your answers are saved." }),
+        h("button", { type: "button", class: "primary", "data-key": "resume", disabled: pauseBusy, onclick: togglePause, text: "Resume" }),
+      ),
     );
   }
 
@@ -418,13 +476,13 @@
     app.replaceChildren(
       renderHeader(),
       renderBanner() ?? "",
-      h("main", { class: "layout" }, renderQuestion(), renderPalette()),
+      paused() ? renderPausePanel() : h("main", { class: "layout" }, renderQuestion(), renderPalette()),
       renderDialog(),
     );
     setSaveState(readOnly() ? "locked" : saveState);
     tick();
     if (resetFocus) {
-      document.getElementById("q-title")?.focus({ preventScroll: true });
+      document.getElementById(paused() ? "pause-title" : "q-title")?.focus({ preventScroll: true });
       if (window.matchMedia("(max-width: 800px)").matches) app.querySelector(".question-panel")?.scrollIntoView({ block: "start" });
     } else {
       window.scrollTo(0, scroll);
@@ -527,9 +585,12 @@
     if (!el || !quiz.started_at) return;
     const endAt = quiz.submitted_at ?? quiz.closed_at;
     const end = endAt ? Date.parse(endAt) : now();
-    const elapsed = (end - Date.parse(quiz.started_at)) / 1000;
+    // Pauses terminées + pause en cours, déduites du temps écoulé.
+    const pausedMs = (quiz.paused_seconds ?? 0) * 1000 + (quiz.paused_at ? Math.max(0, end - Date.parse(quiz.paused_at)) : 0);
+    const elapsed = (end - Date.parse(quiz.started_at) - pausedMs) / 1000;
     const limit = quiz.time_limit_seconds;
     el.classList.remove("warning", "over");
+    el.classList.toggle("paused", paused());
     if (limit === null) {
       el.textContent = `${formatDuration(elapsed)} elapsed`;
       return;
@@ -551,6 +612,12 @@
     if (document.getElementById("review")?.open) return;
     const target = e.target;
     if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return;
+    if (e.key.toLowerCase() === "p" && !e.shiftKey && !readOnly() && (paused() || !question().choices.some((c) => c.letter === "P"))) {
+      e.preventDefault();
+      togglePause();
+      return;
+    }
+    if (paused()) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
       goTo(current + 1);

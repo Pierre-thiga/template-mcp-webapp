@@ -151,6 +151,47 @@ test("close_quiz verrouille un quiz ouvert", async () => {
   assert.equal(results.time_limit_seconds, null);
 });
 
+const pause = (quizId: string, body: unknown) =>
+  fetch(`${base}/q/${quizId}/pause`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+test("pause du timer : temps gelé, cumul, levée à la validation", async () => {
+  const created = await call("create_quiz", { run_id: "run-pause", name: "Pause", time_limit_minutes: 5, questions: QUESTIONS });
+  const id: string = created.data.quiz_id;
+  assert.equal((await (await pause(id, { paused: true })).json()).paused_at, null, "pas de pause avant l'ouverture");
+  await fetch(`${base}/q/${id}`);
+
+  assert.equal((await pause(id, { paused: "yes" })).status, 400);
+  assert.equal((await pause(id, { paused: true, extra: 1 })).status, 400);
+  const paused = await pause(id, { paused: true });
+  assert.equal(paused.status, 200);
+  const pausedAt = (await paused.json()).paused_at;
+  assert.ok(pausedAt);
+  assert.equal((await (await pause(id, { paused: true })).json()).paused_at, pausedAt, "idempotent");
+
+  await new Promise((r) => setTimeout(r, 1200));
+  let results = (await call("get_quiz_results", { run_id: "run-pause" })).data;
+  assert.equal(results.paused, true);
+  assert.equal(results.elapsed_seconds, 0, "temps gelé pendant la pause");
+  assert.ok(results.paused_seconds >= 1);
+
+  const resumed = await (await pause(id, { paused: false })).json();
+  assert.equal(resumed.paused_at, null);
+  assert.ok(resumed.paused_seconds >= 1.2);
+
+  // Validation pendant une pause : la pause est close et comptée.
+  await pause(id, { paused: true });
+  assert.equal((await submit(id)).status, 200);
+  results = (await call("get_quiz_results", { run_id: "run-pause" })).data;
+  assert.equal(results.paused, false);
+  assert.ok(results.paused_seconds >= 1);
+  assert.equal(results.elapsed_seconds, 0);
+  assert.equal((await pause(id, { paused: false })).status, 409);
+});
+
 test("validation de create_quiz", async () => {
   const oneChoice = await call("create_quiz", { run_id: "bad-1", name: "x", questions: [{ text: "q", choices: ["only"] }] });
   assert.equal(oneChoice.isError, true);

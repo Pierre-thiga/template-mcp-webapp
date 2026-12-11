@@ -108,6 +108,22 @@ export function webRouter(db: Db): Router {
     res.json({ response: updated.questions[number - 1]!.response });
   });
 
+  router.put("/q/:id/pause", (req, res) => {
+    const doc = openQuiz(req.params.id, res);
+    if (!doc) return;
+    const parsed = z.object({ paused: z.boolean() }).strict().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid body", issues: parsed.error.issues });
+      return;
+    }
+    const updated = db.setPaused(doc.id, parsed.data.paused);
+    if (!updated || updated.status !== "open") {
+      res.status(409).json({ error: "Quiz is no longer open", status: updated?.status });
+      return;
+    }
+    res.json({ paused_at: updated.paused_at ?? null, paused_seconds: updated.paused_seconds ?? 0 });
+  });
+
   router.post("/q/:id/submit", (req, res) => {
     const doc = openQuiz(req.params.id, res);
     if (!doc) return;
